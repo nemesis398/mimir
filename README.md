@@ -1,10 +1,8 @@
 # mimir
 
-A [Claude Code](https://claude.com/claude-code) plugin that keeps an
-[Obsidian](https://obsidian.md) vault in shape from one config file. It
-checks the vault's folders and frontmatter, counts the progress of plans,
-splits long notes into a hub and parts, and starts new notes in the place
-their kind belongs.
+Keeps an [Obsidian](https://obsidian.md) vault in shape from one config file: where a note goes, which states exist, how far a plan is. A plugin for [Claude Code](https://claude.com/claude-code).
+
+## Why
 
 A vault drifts one note at a time: a status nobody else uses, a property
 spelled two ways, a plan whose `progress` stopped matching its checkboxes,
@@ -12,6 +10,19 @@ a note too long to read at the root. mimir writes the vault's rules down
 once, in `.mimir.json` at the vault root, and checks every note against
 them. The skill reads the same file to decide where a note goes, so the
 agent and the checker never disagree.
+
+## An example
+
+`check.py` on a small made-up vault:
+
+```text
+ERROR Garden/plans/2026-03-01-raised-beds.md: progress 25, counted 75
+ERROR Garden/plans/2026-03-08-irrigation.md: status "in progress" is not allowed on type plan
+ERROR Garden/plans/2026-03-08-irrigation.md: description missing, kind plan requires it
+ERROR Seeds to buy.md: not allowed at the root
+```
+
+`check.py --fix` writes the counted progress, and puts the frontmatter into the configured style. The other three need a decision, so they stay with you and the skill.
 
 ## What it does
 
