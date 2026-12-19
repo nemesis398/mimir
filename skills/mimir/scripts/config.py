@@ -5,7 +5,8 @@ required except the format and style keys in ``OPTIONAL_KEYS``, whose
 absence turns their rule off (``style_skip_names`` defaults to the
 Excalidraw drawings). ``kinds`` maps a kind name to an object with the
 ``Kind`` fields other than ``name``; only ``hub`` and ``has_status`` have no
-default there.
+default there. A kind whose ``folder`` starts with one of ``system_folders``
+lives in that folder at the vault root, every other kind inside an area.
 Any problem raises ``ConfigError`` with a message that names the key.
 """
 
@@ -61,6 +62,12 @@ class Config:
     key_order: tuple[str, ...] = ()
     list_style: Literal["block", "flow"] | None = None
     style_skip_names: tuple[str, ...] = DEFAULT_STYLE_SKIP_NAMES
+
+    def system_folder_of(self, kind: Kind) -> str | None:
+        """The kind's folder from the vault root, None for a kind in an area.
+        """
+        folder = (kind.folder or "").strip("/")
+        return folder if folder.split("/")[0] in self.system_folders else None
 
 
 def load(vault: Path) -> Config:

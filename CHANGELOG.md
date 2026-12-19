@@ -4,6 +4,29 @@ All notable changes to this plugin are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Kinds that live in a system folder: a kind whose `folder` is one of
+  `system_folders`, or starts with one, keeps its notes in that folder at
+  the vault root instead of inside an area. `check.py` reports such a note
+  as an ERROR when it lies anywhere else and names the folder it belongs in.
+  `--fix` does not move it.
+- A `contact` kind in `config.example.json`, which lives in `Contacts`.
+
+### Changed
+
+- `new.py` creates a note of such a kind at `<folder>/<name>.md`, or
+  `<folder>/<name>/<name>.md` with `hub: true`, and refuses `--area` for it.
+  Every other kind still needs `--area`; leaving it out is now a refusal
+  with exit 1 that names the areas, no longer a usage error with exit 2.
+- A config whose kind `folder` already names a system folder gets these
+  rules without an edit: `new.py` no longer creates
+  `<area>/<folder>/<name>.md`, notes of the kind inside an area are
+  reported, and a folder of that name below an area needs its hub like any
+  other. A config without such a kind is checked as before.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added

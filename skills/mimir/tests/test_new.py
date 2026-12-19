@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from helpers import SCRIPTS, TESTS, VaultTestCase, config_data, make_config
+from helpers import (SCRIPTS, TESTS, VaultTestCase, config_data,
+                     contact_data, make_config)
 
 import new
 import obsidian_cli
@@ -127,6 +128,54 @@ class NewNoteTest(VaultTestCase):
             new.new_note(self.vault, self.cfg, "project", "X", "Nope")
         with self.assertRaises(new.UnknownKind):
             new.new_note(self.vault, self.cfg, "nope", "X", "AI")
+
+    def run_main(self, *args, data):
+        self.write({".mimir.json": json.dumps(data)})
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = new.main([*args, "--vault", str(self.vault)])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_system_folder_kind_goes_to_the_root_folder(self):
+        for spec, rel in (
+                ({}, "Contacts/Bob.md"),
+                ({"hub": True}, "Contacts/Bob/Bob.md"),
+                ({"folder": "Contacts/people/"}, "Contacts/people/Bob.md")):
+            with self.subTest(spec=spec):
+                code, out, err = self.run_main("contact", "Bob",
+                                               data=contact_data(**spec))
+                self.assertEqual((code, out), (0, rel + "\n"), err)
+                path = self.vault / rel
+                self.assertIn("type: contact",
+                              path.read_text(encoding="utf-8"))
+                path.unlink()
+
+    def test_system_folder_kind_takes_a_parent(self):
+        path = new.new_note(self.vault, make_config(contact_data()),
+                            "contact", "Bob", parent="Pantry")
+        self.assertIn('project:\n  - "[[Pantry]]"\n',
+                      path.read_text(encoding="utf-8"))
+
+    def test_system_folder_kind_refuses_an_area(self):
+        for area in ("Workshop", "Contacts", ""):
+            with self.subTest(area=area):
+                code, out, err = self.run_main(
+                    "contact", "Bob", "--area", area, data=contact_data())
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("contact", err)
+                self.assertIn("Contacts/", err)
+                self.assertIn("--area", err)
+        self.assertEqual(self.calls(), [])
+
+    def test_other_kinds_need_an_area(self):
+        code, out, err = self.run_main("plan", "Backup", data=contact_data())
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("plan needs --area", err)
+        self.assertIn("Workshop, Computer, AI", err)
+        self.assertEqual(self.calls(), [])
+        code, out, err = self.run_main("plan", "Backup", "--area", "AI",
+                                       data=contact_data())
+        self.assertEqual((code, out), (0, "AI/plans/Backup.md\n"), err)
 
     def test_new_keeps_unicode_name(self):
         name = "Pantry-Umbau – grön"

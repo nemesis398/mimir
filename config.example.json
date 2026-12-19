@@ -1,6 +1,6 @@
 {
   "areas": ["Garden", "Work"],
-  "system_folders": ["templates", "attachments"],
+  "system_folders": ["templates", "attachments", "Contacts"],
   "root_allowlist": ["Home.md", "*.base"],
   "states": ["planned", "active", "paused", "done", "cancelled"],
   "states_by_type": {
@@ -37,6 +37,14 @@
       "folder": "meetings",
       "name_pattern": "\\d{4}-\\d{2}-\\d{2} .+",
       "front_required": true
+    },
+    "contact": {
+      "has_status": false,
+      "required": ["description"],
+      "hub": false,
+      "progress": null,
+      "template": "templates/Contact.md",
+      "folder": "Contacts"
     }
   },
   "view_properties": ["type", "status", "updated", "description", "progress", "project"],
