@@ -75,7 +75,7 @@ it.
 | Key | Type | What it is |
 | --- | --- | --- |
 | `areas` | list of folder names | the top-level folders that hold notes |
-| `system_folders` | list of folder names | the other folders allowed at the root, such as `templates` |
+| `system_folders` | list of folder names | the other folders allowed at the root, such as `templates`; a kind may live in one (see `folder` below) |
 | `root_allowlist` | list of patterns | the files allowed at the root, such as `Home.md` or `*.base` |
 | `states` | list of strings | the values `status` may take on every note |
 | `states_by_type` | object, a list per `type` | the extra states one `type` may take, such as `draft` on meetings |
@@ -103,7 +103,7 @@ A kind's entry:
 | `required` | list of keys, default none | the keys its notes must fill |
 | `progress` | `"checkboxes"` or `null` | its notes carry `progress`, counted from their checkboxes |
 | `template` | path or `null` | the template `new.py` fills and `scaffold.py` creates |
-| `folder` | folder name or `null` | the folder inside an area that holds its notes |
+| `folder` | folder path or `null` | the folder inside an area that holds its notes; when it is, or starts with, one of `system_folders`, that folder at the vault root, and the kind has no area |
 | `name_pattern` | regular expression or `null` | the form its notes' names must match in full, without `.md`, such as `\d{4}-\d{2}-\d{2} .+` |
 | `front_required` | boolean, default `false` | a note in its `folder` without frontmatter is an ERROR |
 
@@ -115,7 +115,7 @@ then the current directory; the others use the current directory.
 | Command | Does |
 | --- | --- |
 | `check.py [--fix] [--report-only]` | `--fix` writes `progress` and the frontmatter style; prints one `LEVEL rel: message` line per finding; exits 1 on an ERROR unless `--report-only`, 2 on a config error |
-| `new.py KIND NAME --area AREA [--parent NAME]` | creates the note and prints its path; `--parent` sets `project` to a one-item list holding `"[[NAME]]"` |
+| `new.py KIND NAME [--area AREA] [--parent NAME]` | creates the note and prints its path; `--area` is required, except for a kind of a system folder, which refuses it; `--parent` sets `project` to a one-item list holding `"[[NAME]]"` |
 | `split.py NOTE [--level N] [--keep HEADING] [--dry-run] [--force]` | moves the note to `<dir>/<name>/<name>.md` and splits it there, at the lowest heading depth that repeats or at `--level`; the sections named with `--keep` (for a plan, those before the first `Phase` or `Task` heading) stay in the hub; refuses a note under the cap without `--force`, a skipped note, a symlink and an active plan; exits 2 when the app has another vault open; prints each link into the note it leaves as it is |
 | `scaffold.py [--dry-run]` | creates each missing template and never touches an existing file |
 
