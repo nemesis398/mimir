@@ -25,7 +25,18 @@ follow [Semantic Versioning](https://semver.org/).
   rules without an edit: `new.py` no longer creates
   `<area>/<folder>/<name>.md`, notes of the kind inside an area are
   reported, and a folder of that name below an area needs its hub like any
-  other. A config without such a kind is checked as before.
+  other. `front_required` of such a kind applies only in its folder at the
+  root, not in a folder of the same name inside an area. A config without
+  such a kind, whose folders are single names, is checked as before.
+- A kind's `folder` may start or end with a slash, which is ignored. One
+  with an empty, `.` or `..` component is now a config error.
+
+### Fixed
+
+- `check.py` matches a kind's `folder` of several parts, such as
+  `crm/people`, as a whole path. Until now it never matched, so
+  `front_required` did nothing there, and a note could get the required keys
+  and, with `--fix`, the `progress` of another kind of the same `type`.
 
 ## [0.1.0] - 2026-11-26
 

@@ -7,6 +7,7 @@ Excalidraw drawings). ``kinds`` maps a kind name to an object with the
 ``Kind`` fields other than ``name``; only ``hub`` and ``has_status`` have no
 default there. A kind whose ``folder`` starts with one of ``system_folders``
 lives in that folder at the vault root, every other kind inside an area.
+A ``folder`` is kept without slashes at its ends.
 Any problem raises ``ConfigError`` with a message that names the key.
 """
 
@@ -66,8 +67,23 @@ class Config:
     def system_folder_of(self, kind: Kind) -> str | None:
         """The kind's folder from the vault root, None for a kind in an area.
         """
-        folder = (kind.folder or "").strip("/")
-        return folder if folder.split("/")[0] in self.system_folders else None
+        folder = kind.folder
+        return folder if folder and folder.split("/")[0] \
+            in self.system_folders else None
+
+    def lies_in_folder(self, rel: str, kind: Kind) -> bool:
+        """Whether the note rel lies in the kind's folder.
+
+        A system folder counts from the vault root only, any other folder
+        wherever its components follow each other in the note's path.
+        """
+        home = self.system_folder_of(kind)
+        return rel.startswith(home + "/") if home else has_folder(rel, kind)
+
+
+def has_folder(rel: str, kind: Kind) -> bool:
+    """Whether the kind's whole folder path appears in the note's path."""
+    return bool(kind.folder) and f"/{kind.folder}/" in f"/{rel}"
 
 
 def load(vault: Path) -> Config:
@@ -164,6 +180,18 @@ def _pattern(value, key: str) -> str | None:
     return value
 
 
+def _folder(value: str | None, key: str) -> str | None:
+    """A folder path without slashes at its ends, or None for None."""
+    if value is None:
+        return None
+    folder = value.strip("/")
+    for part in folder.split("/"):
+        if part in ("", ".", ".."):
+            raise ConfigError(f'{key}: must be a folder path without an '
+                              'empty, "." or ".." component')
+    return folder
+
+
 def _strings(data: dict, key: str) -> tuple[str, ...]:
     return _string_list(data[key], key)
 
@@ -209,7 +237,7 @@ def _kind(name: str, spec) -> Kind:
         hub=spec["hub"],
         progress=progress,
         template=spec.get("template"),
-        folder=spec.get("folder"),
+        folder=_folder(spec.get("folder"), f"{prefix}.folder"),
         name_pattern=_pattern(spec.get("name_pattern"),
                               f"{prefix}.name_pattern"),
         front_required=spec.get("front_required", False),
