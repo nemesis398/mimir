@@ -351,6 +351,93 @@ class CheckTest(VaultTestCase):
         self.assert_only(self.run_check(data), "ERROR", "Workshop/Dave.md",
                          "Contacts/ or Clients/Contacts/")
 
+    def shared_data(self, folder, other, **spec):
+        """Kind contact in folder and kind supplier, of its type, in other."""
+        data = contact_data(folder=folder)
+        data["kinds"]["supplier"] = {"note_type": "contact", "hub": False,
+                                     "has_status": False, "folder": other,
+                                     **spec}
+        return data
+
+    def test_area_folder_that_ends_in_a_system_folder_name(self):
+        data = self.shared_data("Contacts", "crm/Contacts")
+        rel = "Workshop/crm/Contacts/Acme.md"
+        self.write({rel: CONTACT, "Workshop/crm/crm.md": "the folder's hub\n"})
+        self.assertEqual(self.run_check(data), [])
+        loose = "Workshop/Contacts/crm/Bob.md"
+        self.write({loose: CONTACT, "Workshop/Contacts/Contacts.md":
+                    "the folder's hub\n"})
+        self.assert_only(self.run_check(data), "ERROR", loose,
+                         "belongs in Contacts/")
+
+    def test_filed_contact_gets_no_rule_of_an_area_kind(self):
+        text = CONTACT + "- [x] call\n- [ ] write\n"
+        for folder in ("Contacts/people", "Contacts/people/", "Contacts/",
+                       "Contacts"):
+            for other in ("suppliers", "crm/Contacts", "crm/people"):
+                with self.subTest(folder=folder, other=other):
+                    data = self.shared_data(folder, other,
+                                            required=["machine"],
+                                            progress="checkboxes")
+                    rel = f"{folder.strip('/')}/Bob.md"
+                    self.write({rel: text})
+                    code, out = self.run_cli("--fix", data=data)
+                    self.assertEqual((code, out), (0, ""))
+                    self.assertEqual((self.vault / rel).read_text(), text)
+
+    def test_filed_supplier_gets_the_rules_of_its_kind(self):
+        data = self.shared_data("Contacts", "crm/Contacts",
+                                required=["machine"], progress="checkboxes")
+        data["kinds"]["contact"]["required"] = ["domain"]
+        rel = "Workshop/crm/Contacts/Acme.md"
+        self.write({rel: CONTACT + "- [x] call\n",
+                    "Workshop/crm/crm.md": "the folder's hub\n"})
+        found = self.run_check(data)
+        self.assertEqual({f.rel for f in found}, {rel})
+        self.assertEqual(len(found), 2, found)
+        text = " ".join(f.message for f in found)
+        self.assertIn("machine missing, kind supplier", text)
+        self.assertIn("progress", text)
+
+    def test_misplaced_contact_keeps_the_rules_of_its_kind(self):
+        data = self.shared_data("Contacts", "suppliers",
+                                required=["machine"], progress="checkboxes")
+        rel = "Workshop/Contacts/Bob.md"
+        self.write({rel: CONTACT + "- [x] call\n",
+                    "Workshop/Contacts/Contacts.md": "the folder's hub\n"})
+        self.assert_only(self.run_check(data), "ERROR", rel,
+                         "belongs in Contacts/")
+
+    def test_front_required_in_a_system_folder(self):
+        for folder in ("Contacts/people", "Contacts/", "Contacts"):
+            with self.subTest(folder=folder):
+                data = contact_data(folder=folder, front_required=True)
+                rel = f"{folder.strip('/')}/Bob.md"
+                self.write({
+                    rel: "# Bob\n",
+                    f"Workshop/{rel}": "# Bob\n",
+                    "Workshop/Contacts/Contacts.md": "the folder's hub\n"})
+                self.assert_only(self.run_check(data), "ERROR", rel,
+                                 "no frontmatter, kind contact")
+                (self.vault / rel).unlink()
+
+    def test_front_required_in_an_area_folder_of_several_parts(self):
+        data = contact_data(folder="crm/people", front_required=True)
+        self.write({"Workshop/crm/crm.md": "the folder's hub\n",
+                    "Workshop/crm/people/Bob.md": "# Bob\n",
+                    "Workshop/crm/old/people/Carol.md": "# Carol\n",
+                    "Workshop/crm/peoples/Dave.md": "# Dave\n"})
+        self.assert_only(self.run_check(data), "ERROR",
+                         "Workshop/crm/people/Bob.md", "no frontmatter")
+
+    def test_parts_of_a_misplaced_hub_are_not_reported(self):
+        self.write({
+            "Workshop/Bob/Bob.md":
+                CONTACT + "\n## Parts\n\n- [[Bob – Letters]]\n",
+            "Workshop/Bob/Bob – Letters.md": CONTACT})
+        self.assert_only(self.run_check(contact_data(hub=True)), "ERROR",
+                         "Workshop/Bob/Bob.md", "belongs in Contacts/")
+
     def test_system_folder_name_below_an_area_needs_its_hub(self):
         self.write({"Workshop/Contacts/Bob.md": "text\n",
                     "Workshop/plans/p.md": "text\n"})

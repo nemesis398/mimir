@@ -395,15 +395,20 @@ class _Context:
             note.rel.startswith(d + "/") for d in self.template_dirs)
 
     def kinds_of(self, note: notes.Note) -> list[config.Kind]:
+        """The kinds of the note's type that explain it best.
+
+        Those whose folder it lies in, else those without a folder, else
+        those of a system folder whose path appears elsewhere in the note's,
+        else all of them.
+        """
         note_type = _type(note)
         if note_type is None:
             return []
         kinds = [k for k in self.cfg.kinds.values() if k.note_type == note_type]
-        if len(kinds) > 1:
-            dirs = note.rel.split("/")[:-1]
-            kinds = ([k for k in kinds if k.folder and k.folder in dirs]
-                     or [k for k in kinds if not k.folder] or kinds)
-        return kinds
+        return ([k for k in kinds if self.cfg.lies_in_folder(note.rel, k)]
+                or [k for k in kinds if not k.folder]
+                or [k for k in kinds if config.has_folder(note.rel, k)]
+                or kinds)
 
     def progress_targets(self):
         """(note, expected) for each note whose kind counts checkboxes.
@@ -437,20 +442,15 @@ def _check_place(ctx: _Context, note: notes.Note) -> list[Finding]:
     an area, and one with a folder inside the areas a note the lookup cannot
     tell apart; neither is reported.
     """
-    cfg = ctx.cfg
-    same_type = [k for k in cfg.kinds.values() if k.note_type == _type(note)]
-    homes = [cfg.system_folder_of(k) for k in same_type]
-    if any(home and note.rel.startswith(home + "/") for home in homes) \
-            or any(not k.folder for k in same_type):
-        return []
     kinds = ctx.kinds_of(note)
-    wanted = [cfg.system_folder_of(k) for k in kinds]
-    if not kinds or None in wanted:
+    homes = [ctx.cfg.system_folder_of(k) for k in kinds]
+    if not kinds or None in homes \
+            or ctx.cfg.lies_in_folder(note.rel, kinds[0]):
         return []
     return [Finding(
         "ERROR", note.rel,
         f"kind {' or '.join(k.name for k in kinds)} belongs in "
-        f"{' or '.join(home + '/' for home in wanted)}")]
+        f"{' or '.join(home + '/' for home in homes)}")]
 
 
 def _check_note(ctx: _Context, note: notes.Note) -> list[Finding]:
@@ -515,9 +515,8 @@ def _check_front_required(ctx: _Context, note: notes.Note) -> list[Finding]:
     """An ERROR for a note without frontmatter in a front_required folder."""
     if ctx.is_template(note):
         return []
-    dirs = note.rel.split("/")[:-1]
     for kind in ctx.cfg.kinds.values():
-        if kind.front_required and kind.folder and kind.folder in dirs:
+        if kind.front_required and ctx.cfg.lies_in_folder(note.rel, kind):
             return [Finding("ERROR", note.rel,
                             f"no frontmatter, kind {kind.name} requires it")]
     return []

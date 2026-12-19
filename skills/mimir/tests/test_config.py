@@ -140,6 +140,24 @@ class ConfigTest(VaultTestCase):
         data["kinds"]["plan"]["name"] = "other"
         self.assert_error_names(data, "kinds.plan.name")
 
+    def test_kind_folder_loses_its_outer_slashes(self):
+        for folder, expected in (("plans", "plans"), ("plans/", "plans"),
+                                 ("/crm/plans//", "crm/plans")):
+            with self.subTest(folder=folder):
+                data = self.example()
+                data["kinds"]["plan"]["folder"] = folder
+                self.write_config(data)
+                self.assertEqual(
+                    config.load(self.vault).kinds["plan"].folder, expected)
+
+    def test_kind_folder_refuses_odd_components(self):
+        for folder in ("/", "crm//plans", ".", "./plans", "crm/./plans",
+                       "..", "../plans", "plans/.."):
+            with self.subTest(folder=folder):
+                data = self.example()
+                data["kinds"]["plan"]["folder"] = folder
+                self.assert_error_names(data, "kinds.plan.folder")
+
     def test_format_keys_optional(self):
         self.write_config({k: v for k, v in self.example().items()
                            if k not in ("date_keys", "tag_pattern",

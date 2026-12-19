@@ -34,7 +34,7 @@ Decide in this order, reading each value from `.mimir.json`:
 1. **Its kind.** A note's kind is the entry in `kinds` whose `type` it
    carries: `note_type` when the kind sets one, else the kind's name. Two
    kinds may share a `type` (a `season` kind can make `type: project`
-   notes); then the kind whose `folder` is in the note's path wins.
+   notes); then the kind whose `folder` the note lies in wins.
 2. **Its area.** One of `areas`, the top-level folders. Ask the user when
    the note fits two. A kind whose `folder` is one of `system_folders`, or
    starts with one, has no area: its notes live in that folder at the vault
@@ -127,8 +127,9 @@ What a finding asks for:
   notes where their kind puts them.
 - `kind ... belongs in .../`: the note lies outside the system folder of its
   kind. Propose the path there, then move it with `obsidian move`; `--fix`
-  moves nothing. When the `type` is the wrong part, ask the user for the
-  right one.
+  moves nothing. The parts of a split note move with their hub: only the hub
+  is reported, so move each part into the hub's new folder too. When the
+  `type` is what is wrong, ask the user for the right one.
 - `not allowed at the root` or `folder at the root is no area`: file the
   note or folder where its kind puts it (see "Where a note goes").
 - `unknown property ...` in a `.base`: the base reads a property that no
