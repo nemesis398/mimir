@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from helpers import VaultTestCase, config_data, make_config
+from helpers import VaultTestCase, config_data, contact_data, make_config
 
 import check
 import notes
@@ -26,6 +26,9 @@ def plan(status="active", progress=None, body="", extra=""):
     if extra:
         lines.append(extra)
     return "\n".join(lines) + "\n---\n# Plan\n\n" + body
+
+
+CONTACT = "---\ntype: contact\ndescription: A friend\n---\n# Contact\n"
 
 
 KEY_ORDER = ["type", "status", "project", "domain", "progress", "updated",
@@ -271,6 +274,105 @@ class CheckTest(VaultTestCase):
         self.write({"Stuff/a.md": "text\n", "attachments/a.png": b"x",
                     ".obsidian/app.json": "{}"})
         self.assert_only(self.run_check(), "ERROR", "Stuff")
+
+    # kinds that live in a system folder
+
+    def test_system_folder_kind_outside_its_folder(self):
+        for rel in ("Workshop/Contacts/Bob.md", "Workshop/Bob.md",
+                    "attachments/Bob.md", "ContactsOld/Bob.md"):
+            with self.subTest(rel=rel):
+                self.write({rel: CONTACT, "Workshop/Contacts/Contacts.md":
+                            "the folder's hub\n"})
+                found = [f for f in self.run_check(contact_data())
+                         if f.rel == rel]
+                self.assert_only(found, "ERROR", rel, "kind contact",
+                                 "belongs in Contacts/")
+                (self.vault / rel).unlink()
+
+    def test_system_folder_kind_below_its_folder(self):
+        self.write({"Contacts/Bob.md": CONTACT,
+                    "Contacts/archive/Carol.md": CONTACT,
+                    "Contacts/Dave/Dave.md": CONTACT})
+        for hub in (False, True):
+            with self.subTest(hub=hub):
+                self.assertEqual(self.run_check(contact_data(hub=hub)), [])
+
+    def test_system_folder_of_several_parts(self):
+        data = contact_data(folder="Contacts/people")
+        self.write({"Contacts/people/Bob.md": CONTACT})
+        self.assertEqual(self.run_check(data), [])
+        self.write({"Contacts/Carol.md": CONTACT})
+        self.assert_only(self.run_check(data), "ERROR", "Contacts/Carol.md",
+                         "belongs in Contacts/people/")
+
+    def test_ordinary_kind_place_is_not_checked(self):
+        self.write({"AI/Loose.md": plan(), "Contacts/Plan.md": plan()})
+        self.assertEqual(self.run_check(contact_data()), [])
+
+    def test_system_folder_kind_templates_pass(self):
+        self.write({"templates/Contact.md": CONTACT,
+                    "templates/Other.md": CONTACT})
+        self.assertEqual(self.run_check(
+            contact_data(template="templates/Contact.md")), [])
+
+    def test_shared_type_with_a_kind_without_folder(self):
+        data = contact_data()
+        data["kinds"]["person"] = {"note_type": "contact", "hub": False,
+                                   "has_status": False}
+        self.write({"Workshop/Bob.md": CONTACT, "Contacts/Dave.md": CONTACT,
+                    "Workshop/Contacts/Contacts.md": CONTACT,
+                    "Workshop/Contacts/Carol.md": CONTACT})
+        self.assertEqual(self.run_check(data), [])
+
+    def test_shared_type_with_a_kind_of_another_folder(self):
+        data = contact_data()
+        data["kinds"]["supplier"] = {"note_type": "contact", "hub": False,
+                                     "has_status": False,
+                                     "folder": "suppliers"}
+        self.write({"Workshop/suppliers/Bob.md": CONTACT,
+                    "Workshop/Dave.md": CONTACT,
+                    "Contacts/Erin.md": CONTACT,
+                    "Workshop/Contacts/Contacts.md": "the folder's hub\n"})
+        self.assertEqual(self.run_check(data), [])
+        self.write({"Workshop/Contacts/Carol.md": CONTACT})
+        self.assert_only(self.run_check(data), "ERROR",
+                         "Workshop/Contacts/Carol.md", "Contacts/")
+
+    def test_shared_type_of_two_system_folders(self):
+        data = contact_data()
+        data["system_folders"].append("Clients")
+        data["kinds"]["client"] = {"note_type": "contact", "hub": False,
+                                   "has_status": False,
+                                   "folder": "Clients/Contacts"}
+        self.write({"Contacts/Bob.md": CONTACT,
+                    "Clients/Contacts/Carol.md": CONTACT})
+        self.assertEqual(self.run_check(data), [])
+        self.write({"Workshop/Dave.md": CONTACT})
+        self.assert_only(self.run_check(data), "ERROR", "Workshop/Dave.md",
+                         "Contacts/ or Clients/Contacts/")
+
+    def test_system_folder_name_below_an_area_needs_its_hub(self):
+        self.write({"Workshop/Contacts/Bob.md": "text\n",
+                    "Workshop/plans/p.md": "text\n"})
+        for hub in (False, True):
+            with self.subTest(hub=hub):
+                self.assert_only(self.run_check(contact_data(hub=hub)),
+                                 "ERROR", "Workshop/Contacts", "Contacts.md")
+
+    def test_ordinary_kind_still_excuses_its_folder_name(self):
+        self.write({"Workshop/plans/p.md": "text\n"})
+        self.assertEqual(
+            self.run_check(contact_data(folder="Contacts/plans")), [])
+
+    def test_fix_moves_no_note(self):
+        rel = "Workshop/Contacts/Bob.md"
+        self.write({rel: CONTACT})
+        code, out = self.run_cli("--fix", data=contact_data())
+        self.assertEqual(code, 1)
+        self.assertIn(f"ERROR {rel}: ", out)
+        self.assertEqual((self.vault / rel).read_text(encoding="utf-8"),
+                         CONTACT)
+        self.assertFalse((self.vault / "Contacts").exists())
 
     # size
 

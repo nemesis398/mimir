@@ -430,6 +430,29 @@ class _Context:
                 yield note, counted
 
 
+def _check_place(ctx: _Context, note: notes.Note) -> list[Finding]:
+    """An ERROR for a note outside the system folder its kind lives in.
+
+    A kind of the same type without a folder may explain a note anywhere in
+    an area, and one with a folder inside the areas a note the lookup cannot
+    tell apart; neither is reported.
+    """
+    cfg = ctx.cfg
+    same_type = [k for k in cfg.kinds.values() if k.note_type == _type(note)]
+    homes = [cfg.system_folder_of(k) for k in same_type]
+    if any(home and note.rel.startswith(home + "/") for home in homes) \
+            or any(not k.folder for k in same_type):
+        return []
+    kinds = ctx.kinds_of(note)
+    wanted = [cfg.system_folder_of(k) for k in kinds]
+    if not kinds or None in wanted:
+        return []
+    return [Finding(
+        "ERROR", note.rel,
+        f"kind {' or '.join(k.name for k in kinds)} belongs in "
+        f"{' or '.join(home + '/' for home in wanted)}")]
+
+
 def _check_note(ctx: _Context, note: notes.Note) -> list[Finding]:
     cfg, front, rel = ctx.cfg, note.front, note.rel
     found = []
@@ -467,6 +490,7 @@ def _check_note(ctx: _Context, note: notes.Note) -> list[Finding]:
         return found
     found += _check_dates(ctx, note, text)
     if not is_part:
+        found += _check_place(ctx, note)
         for kind in ctx.kinds_of(note):
             for key in kind.required:
                 if _empty(front.get(key)):
@@ -815,9 +839,10 @@ def _check_root(vault: Path, cfg: config.Config) -> list[Finding]:
 
 
 def _check_hub_folders(vault: Path, cfg: config.Config) -> list[Finding]:
-    kind_folders = {k.folder for k in cfg.kinds.values() if k.folder}
+    in_areas = [k for k in cfg.kinds.values() if not cfg.system_folder_of(k)]
+    kind_folders = {k.folder for k in in_areas if k.folder}
     bases = {}
-    for kind in cfg.kinds.values():
+    for kind in in_areas:
         if kind.hub:
             for area in cfg.areas:
                 base = vault / area / kind.folder if kind.folder \

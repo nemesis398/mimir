@@ -1,7 +1,8 @@
 import json
 import unittest
 
-from helpers import EXAMPLE_CONFIG, VaultTestCase
+from helpers import (EXAMPLE_CONFIG, VaultTestCase, contact_data,
+                     make_config)
 
 import config
 
@@ -36,6 +37,24 @@ class ConfigTest(VaultTestCase):
         self.assertEqual(cfg.key_order, (
             "type", "status", "project", "domain", "progress", "updated",
             "created", "description", "tags", "aliases"))
+
+    def test_system_folder_of_a_kind(self):
+        for folder, expected in (("Contacts", "Contacts"),
+                                 ("Contacts/", "Contacts"),
+                                 ("Contacts/people", "Contacts/people"),
+                                 ("people/Contacts", None),
+                                 ("contacts", None), (None, None)):
+            with self.subTest(folder=folder):
+                cfg = make_config(contact_data(folder=folder))
+                self.assertEqual(
+                    cfg.system_folder_of(cfg.kinds["contact"]), expected)
+
+    def test_example_has_a_system_folder_kind(self):
+        self.write_config(self.example())
+        cfg = config.load(self.vault)
+        self.assertEqual(cfg.system_folder_of(cfg.kinds["contact"]),
+                         "Contacts")
+        self.assertIsNone(cfg.system_folder_of(cfg.kinds["meeting"]))
 
     def test_config_missing_key_names_it(self):
         data = self.example()

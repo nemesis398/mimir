@@ -2,10 +2,12 @@
 """Start a note of a configured kind from its template.
 
 A kind with ``hub`` gets its own folder, ``<area>/<folder>/<name>/<name>.md``;
-any other kind is ``<area>/<folder>/<name>.md``. ``{{name}}`` (or ``{{title}}``, as Obsidian's Templates plugin writes it) and ``{{date}}``
+any other kind is ``<area>/<folder>/<name>.md``. A kind whose ``folder`` is
+in ``system_folders`` has no area: its path starts at ``<folder>``, and
+``--area`` is refused. ``{{name}}`` (or ``{{title}}``, as Obsidian's Templates plugin writes it) and ``{{date}}``
 in the template are filled. The note is created the way split.py does it.
 
-Usage: new.py KIND NAME --area AREA [--parent NAME] [--vault PATH]
+Usage: new.py KIND NAME [--area AREA] [--parent NAME] [--vault PATH]
 """
 
 import argparse
@@ -81,17 +83,25 @@ def _with_parent(text: str, parent: str) -> str:
 
 
 def new_note(vault: Path, cfg: config.Config, kind: str, name: str,
-             area: str, parent: str | None = None) -> Path:
+             area: str | None = None, parent: str | None = None) -> Path:
     vault = Path(vault)
     if kind not in cfg.kinds:
         raise UnknownKind(f"unknown kind {kind}; known: "
                           f"{', '.join(cfg.kinds)}")
-    if area not in cfg.areas:
+    spec = cfg.kinds[kind]
+    system_folder = cfg.system_folder_of(spec)
+    if system_folder:
+        if area is not None:
+            raise NewError(f"kind {kind} belongs in {system_folder}/, a "
+                           "system folder outside the areas; leave out --area")
+    elif area is None:
+        raise NewError(f"kind {kind} needs --area; known: "
+                       f"{', '.join(cfg.areas)}")
+    elif area not in cfg.areas:
         raise UnknownArea(f"unknown area {area}; known: "
                           f"{', '.join(cfg.areas)}")
     if not name.strip() or _BAD_NAME.search(name):
         raise NewError(f"{name!r} cannot be a note name")
-    spec = cfg.kinds[kind]
     for existing in _markdown_files(vault):
         if existing.name[:-3].casefold() == name.casefold():
             raise NameTaken(existing.relative_to(vault).as_posix())
@@ -107,7 +117,10 @@ def new_note(vault: Path, cfg: config.Config, kind: str, name: str,
         "{{date}}", datetime.date.today().isoformat())
     if parent:
         text = _with_parent(text, parent)
-    parts = [area] + ([spec.folder] if spec.folder else [])
+    if system_folder:
+        parts = [system_folder]
+    else:
+        parts = [area] + ([spec.folder] if spec.folder else [])
     if spec.hub:
         parts.append(name)
     rel = "/".join(parts + [f"{name}.md"])
@@ -124,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="new.py", description="Start a note of a configured kind.")
     parser.add_argument("kind")
     parser.add_argument("name")
-    parser.add_argument("--area", required=True)
+    parser.add_argument("--area", help="the area the note goes in; required, "
+                        "except for a kind that lives in a system folder")
     parser.add_argument("--parent", help="the project this note belongs to")
     parser.add_argument("--vault", default=".", help="the vault (default: .)")
     args = parser.parse_args(argv)

@@ -74,6 +74,16 @@ def config_data() -> dict:
     }
 
 
+def contact_data(**spec) -> dict:
+    """config_data() with a kind contact in the system folder Contacts."""
+    data = config_data()
+    data["system_folders"].append("Contacts")
+    data["kinds"]["contact"] = {
+        "has_status": False, "required": ["description"], "hub": False,
+        "progress": None, "template": None, "folder": "Contacts", **spec}
+    return data
+
+
 def make_config(data: dict | None = None):
     """The Config built from data, by default from config_data()."""
     import config

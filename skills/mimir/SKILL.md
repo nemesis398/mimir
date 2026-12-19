@@ -36,9 +36,12 @@ Decide in this order, reading each value from `.mimir.json`:
    kinds may share a `type` (a `season` kind can make `type: project`
    notes); then the kind whose `folder` is in the note's path wins.
 2. **Its area.** One of `areas`, the top-level folders. Ask the user when
-   the note fits two. Nothing goes in a `system_folders` entry by hand, and
-   at the root only what `root_allowlist` names (patterns such as `*.base`).
-3. **Its folder.** Inside the area:
+   the note fits two. A kind whose `folder` is one of `system_folders`, or
+   starts with one, has no area: its notes live in that folder at the vault
+   root. Nothing else goes in a `system_folders` entry by hand, and at the
+   root only what `root_allowlist` names (patterns such as `*.base`).
+3. **Its folder.** Inside the area, or at the root for a kind of a system
+   folder:
 
    | The kind has | The note is |
    | --- | --- |
@@ -46,9 +49,12 @@ Decide in this order, reading each value from `.mimir.json`:
    | `hub: true` and a `folder` | `<area>/<folder>/<name>/<name>.md` |
    | `hub: false` and a `folder` | `<area>/<folder>/<name>.md` |
    | `hub: false`, no `folder` | `<area>/<name>.md` |
+   | `hub: false` and a `folder` in `system_folders` | `<folder>/<name>.md` |
+   | `hub: true` and a `folder` in `system_folders` | `<folder>/<name>/<name>.md` |
 
    Every folder with notes in it below an area needs its hub, the note of
-   the folder's own name, unless a kind's `folder` names it.
+   the folder's own name, unless the `folder` of a kind that lives in the
+   areas names it.
 4. **Its project.** A note that belongs to a project carries
    `project`, a one-item list holding a quoted wikilink `"[[Hub]]"` to a
    `type: project` note, and
@@ -71,7 +77,7 @@ and wait for the user before you move a note that already exists.
 | Command | Does |
 | --- | --- |
 | `check.py [--vault PATH] [--fix] [--report-only]` | checks the vault and prints one `LEVEL rel: message` line per finding |
-| `new.py KIND NAME --area AREA [--parent NAME] [--vault PATH]` | starts a note of a kind from its template and prints its path |
+| `new.py KIND NAME [--area AREA] [--parent NAME] [--vault PATH]` | starts a note of a kind from its template and prints its path; `--area` is required, except for a kind of a system folder, which refuses it |
 | `split.py NOTE [--vault PATH] [--level N] [--keep HEADING] [--dry-run] [--force]` | splits a note into a hub and parts in the note's own folder |
 | `scaffold.py [--vault PATH] [--dry-run]` | creates the missing templates of the kinds |
 
@@ -119,8 +125,12 @@ What a finding asks for:
   point `project` at the project's hub.
 - `folder without its hub ...`: create the hub with `new.py`, or move the
   notes where their kind puts them.
+- `kind ... belongs in .../`: the note lies outside the system folder of its
+  kind. Propose the path there, then move it with `obsidian move`; `--fix`
+  moves nothing. When the `type` is the wrong part, ask the user for the
+  right one.
 - `not allowed at the root` or `folder at the root is no area`: file the
-  note or folder into an area (see "Where a note goes").
+  note or folder where its kind puts it (see "Where a note goes").
 - `unknown property ...` in a `.base`: the base reads a property that no
   note may carry. Fix the base, not the notes.
 - `... is ..., not an unquoted YYYY-MM-DD date`: write the date as
@@ -144,18 +154,20 @@ What a finding asks for:
 
 `new.py` makes a kind's note where "Where a note goes" puts it, from the
 kind's `template` with `{{title}}` (or `{{name}}`) and `{{date}}` filled,
-the placeholders Obsidian's Templates plugin fills too. `--parent NAME` sets
+the placeholders Obsidian's Templates plugin fills too. Give `--area AREA`
+for a kind that lives in the areas, and leave it out for a kind of a system
+folder. `--parent NAME` sets
 `project` to the one-item list `"[[NAME]]"` and needs a template with
 frontmatter. It refuses a name that exists anywhere in the vault, a name
-with one of `/ \ : # ^ | [ ] * " < > ?`, an unknown kind or area, and a
-vault where `obsidian version` fails. It exits 0 and prints the path, 1 on
+with one of `/ \ : # ^ | [ ] * " < > ?`, an unknown kind or area, an area
+that is missing or does not belong, and a vault where `obsidian version` fails. It exits 0 and prints the path, 1 on
 a refusal, 2 on a config error or when the app has another vault open
 (`obsidian vault info=path` must name `--vault`).
 
 A base's New button in the app is the other way in: it fills `type` and
 `status` from the view, but Obsidian puts the file wherever its "default
-location for new notes" says, often the vault root. Move such a note into
-its area with `obsidian move`, then run `check.py`.
+location for new notes" says, often the vault root. Move such a note where
+its kind puts it with `obsidian move`, then run `check.py`.
 
 ### split
 
