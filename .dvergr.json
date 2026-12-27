@@ -1,0 +1,1 @@
+{"version": 1, "gate": ["python3 -m unittest discover -s skills/mimir/tests", "! grep -rnF --exclude-dir=.git -e \"$(printf '\\342\\200\\224')\" ."]}
