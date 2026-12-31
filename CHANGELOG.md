@@ -4,6 +4,16 @@ All notable changes to this plugin are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `check.py --fix [NOTE ...]` can be limited to named notes, each a path
+  relative to the vault or absolute. Only those notes are written and only
+  they get `--fix`'s stderr lines, while the whole vault is still checked,
+  a hub still counts its unnamed parts, and a bad path is a usage error
+  that exits 2 and writes nothing.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

@@ -5,8 +5,9 @@
 writers: the first sets the counted ``progress`` line of the notes whose kind
 counts checkboxes, the second rewrites a frontmatter into the config's
 ``key_order`` and ``list_style`` and leaves one it cannot read safely as it
-is. The CLI prints one ``LEVEL rel: message`` line per finding and exits 1
-on any ERROR (0 with ``--report-only``), 2 on a config error.
+is. Both can be limited to a set of vault-relative note paths. The CLI
+prints one ``LEVEL rel: message`` line per finding and exits 1 on any ERROR
+(0 with ``--report-only``), 2 on a config or usage error.
 """
 
 import argparse
@@ -91,19 +92,22 @@ def check_vault(vault: Path, cfg: config.Config) -> list[Finding]:
     return found
 
 
-def fix_progress(vault: Path, cfg: config.Config, report=None) \
-        -> list[Path]:
+def fix_progress(vault: Path, cfg: config.Config, report=None,
+                 only: set[str] | None = None) -> list[Path]:
     """Write the counted progress where it differs; the changed paths.
 
     ``report(level, path, message)``, when given, hears of each note as it
     is handled: ``fixed`` right after its write, ``WARN`` for a note left as
     it is (a symlink, a frontmatter that cannot be edited safely), ``ERROR``
     for a note that could not be read or written. Without it an ``OSError``
-    is raised.
+    is raised. ``only``, when given, limits writes and reports to those
+    vault-relative paths; a hub still counts every part.
     """
     ctx = _Context(Path(vault), cfg)
     changed = []
     for note, counted in ctx.progress_targets():
+        if only is not None and note.rel not in only:
+            continue
         if note.front.get("progress") == counted and \
                 not isinstance(note.front.get("progress"), bool):
             continue
@@ -126,19 +130,23 @@ def fix_progress(vault: Path, cfg: config.Config, report=None) \
     return changed
 
 
-def fix_style(vault: Path, cfg: config.Config, report=None) \
+def fix_style(vault: Path, cfg: config.Config, report=None,
+              only: set[str] | None = None) \
         -> tuple[list[Path], list[tuple[Path, str]]]:
     """Rewrite each frontmatter into the style; (changed, [(path, why not)]).
 
     A note in ``style_skip_names`` or without a closed frontmatter is left
     out; one that ``restyle`` cannot rewrite, or a symlink that would need
     it, is listed with its reason and left untouched. ``report`` hears of
-    each write and failure as ``fix_progress``'s does.
+    each write and failure as ``fix_progress``'s does. ``only``, when given,
+    limits writes and reports to those vault-relative paths.
     """
     if not cfg.key_order and cfg.list_style is None:
         return [], []
     changed, skipped = [], []
     for note in notes.load_notes(Path(vault)):
+        if only is not None and note.rel not in only:
+            continue
         if note.front is None or _style_skipped(cfg, note.rel):
             continue
         try:
@@ -294,9 +302,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="the vault root (default: $MIMIR_VAULT, then .)")
     parser.add_argument("--fix", action="store_true",
                         help="write the counted progress and the "
-                             "frontmatter style first")
+                             "frontmatter style first, only in the notes "
+                             "named (default: every note)")
     parser.add_argument("--report-only", action="store_true",
                         help="exit 0 even when there are errors")
+    parser.add_argument("notes", nargs="*", metavar="NOTE",
+                        help="a note to fix, relative to the vault or "
+                             "absolute; needs --fix")
     args = parser.parse_args(argv)
     vault = args.vault or Path(os.environ.get("MIMIR_VAULT") or ".")
     try:
@@ -304,6 +316,16 @@ def main(argv: list[str] | None = None) -> int:
     except config.ConfigError as err:
         print(f"mimir: {err}", file=sys.stderr)
         return 2
+    only = None
+    if args.notes:
+        if not args.fix:
+            print(f"mimir: {args.notes[0]}: notes need --fix",
+                  file=sys.stderr)
+            return 2
+        only, problem = _note_rels(vault, args.notes)
+        if problem:
+            print(f"mimir: {problem}", file=sys.stderr)
+            return 2
     failed = []
     if args.fix:
         def report(level, path, message):
@@ -312,8 +334,8 @@ def main(argv: list[str] | None = None) -> int:
             rel = path.relative_to(vault).as_posix()
             print(f"{level} {rel}: {message}", file=sys.stderr, flush=True)
 
-        fix_progress(vault, cfg, report)
-        _, skipped = fix_style(vault, cfg, report)
+        fix_progress(vault, cfg, report, only)
+        _, skipped = fix_style(vault, cfg, report, only)
         for path, reason in skipped:
             report("WARN", path, f"style: not rewritten, {reason}")
     findings = check_vault(vault, cfg)
@@ -324,6 +346,32 @@ def main(argv: list[str] | None = None) -> int:
     if not args.report_only and any(f.level == "ERROR" for f in findings):
         return 1
     return 0
+
+
+def _note_rels(vault: Path, paths: list[str]) \
+        -> tuple[set[str] | None, str | None]:
+    """(vault-relative paths of the named notes, problem or None).
+
+    Each path is relative to the vault or absolute; its parent is resolved
+    so that a symlink to a note outside the vault stays a note of the vault.
+    """
+    root = vault.resolve()
+    known = {note.rel for note in notes.load_notes(root)}
+    known.update(rel for rel, _ in notes.unreadable_notes(root))
+    rels = set()
+    for raw in paths:
+        named = Path(raw)
+        candidate = named if named.is_absolute() else root / named
+        if candidate.name in ("", ".", ".."):
+            return None, f"{raw}: outside the vault"
+        full = candidate.parent.resolve() / candidate.name
+        if not full.is_relative_to(root):
+            return None, f"{raw}: outside the vault"
+        rel = full.relative_to(root).as_posix()
+        if rel not in known:
+            return None, f"{raw}: no note of the vault"
+        rels.add(rel)
+    return rels, None
 
 
 class _Context:

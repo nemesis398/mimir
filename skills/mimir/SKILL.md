@@ -76,7 +76,7 @@ and wait for the user before you move a note that already exists.
 
 | Command | Does |
 | --- | --- |
-| `check.py [--vault PATH] [--fix] [--report-only]` | checks the vault and prints one `LEVEL rel: message` line per finding |
+| `check.py [--vault PATH] [--fix [NOTE ...]] [--report-only]` | checks the vault and prints one `LEVEL rel: message` line per finding |
 | `new.py KIND NAME [--area AREA] [--parent NAME] [--vault PATH]` | starts a note of a kind from its template and prints its path; `--area` is required, except for a kind of a system folder, which refuses it |
 | `split.py NOTE [--vault PATH] [--level N] [--keep HEADING] [--dry-run] [--force]` | splits a note into a hub and parts in the note's own folder |
 | `scaffold.py [--vault PATH] [--dry-run]` | creates the missing templates of the kinds |
@@ -86,7 +86,15 @@ and wait for the user before you move a note that already exists.
 `check.py` only reads. It exits 1 on any ERROR, 0 with `--report-only`, and
 2 when `.mimir.json` is wrong. `--fix` first writes the counted `progress`
 into each note whose kind has `"progress": "checkboxes"`, changing only that
-line, then rewrites each frontmatter into the style, then checks. Progress
+line, then rewrites each frontmatter into the style, then checks. Naming
+notes after `--fix`, as paths relative to the vault or absolute, limits the
+writes to those notes, because several sessions may work in one vault. The
+whole vault is still checked and every finding still prints; only named
+notes get the `fixed`, `WARN` and `ERROR` lines on stderr. A named hub still
+counts its parts at any depth, but a part is written only when it is named
+too, and a named part does not write its hub. A path without `--fix`, one
+outside the vault, or one that names no note of the vault is a usage error:
+exit 2 with one `mimir: ...` line on stderr, and nothing is written. Progress
 is the share of `[x]` and `[-]` boxes among all boxes outside fenced code,
 as a whole number; a hub counts its parts too, and the parts of its
 parts at any depth, and a part carries no
@@ -99,11 +107,11 @@ quotes) and puts the keys in `key_order`. No value, comment or line ending
 changes, and the body stays byte for byte. A frontmatter it cannot read
 safely, such as a nested or multi-line flow list, an anchor, or a comment
 between keys it would move, stays as it is and gets
-`style: not rewritten` with the reason. `--fix` prints each path as it
-writes it. A note that is a symlink is left as it is, with a WARN. A write
-that fails is an ERROR naming the note, and `check.py` then exits 1, even
-with `--report-only`. A symlink to a missing file, or a note that cannot
-be read, is a WARN and is skipped.
+`style: not rewritten` with the reason. `--fix` prints each path as
+it writes it. A note that is a symlink is left as it is, with a WARN. A
+write that fails is an ERROR naming the note, and `check.py` then exits 1,
+even with `--report-only`. A symlink to a missing file, or a note that
+cannot be read, is a WARN and is skipped.
 
 What a finding asks for:
 

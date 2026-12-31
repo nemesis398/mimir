@@ -22,7 +22,7 @@ ERROR Garden/plans/2026-03-08-irrigation.md: description missing, kind plan requ
 ERROR Seeds to buy.md: not allowed at the root
 ```
 
-`check.py --fix` writes the counted progress, and puts the frontmatter into the configured style. The other three need a decision, so they stay with you and the skill.
+`check.py --fix` writes the counted progress, and puts the frontmatter into the configured style; naming notes after `--fix` limits the writes to them. The other three need a decision, so they stay with you and the skill.
 
 ## What it does
 
@@ -35,7 +35,8 @@ ERROR Seeds to buy.md: not allowed at the root
   without their hub, the root, properties that a `.base` reads, the size
   cap and the kinds' templates. One `displayName` per property across the
   bases is required, except for `file.name`. `--fix` writes the counted `progress` and rewrites each
-  frontmatter into the configured style.
+  frontmatter into the configured style; with note paths it writes only
+  those notes.
 - **`new.py`** starts a note of a kind from its template, in its folder.
 - **`split.py`** splits a note into a hub and parts in the note's own
   folder, moving its text byte for byte, and rewrites the links to its
@@ -114,7 +115,7 @@ then the current directory; the others use the current directory.
 
 | Command | Does |
 | --- | --- |
-| `check.py [--fix] [--report-only]` | `--fix` writes `progress` and the frontmatter style; prints one `LEVEL rel: message` line per finding; exits 1 on an ERROR unless `--report-only`, 2 on a config error |
+| `check.py [--fix [NOTE ...]] [--report-only]` | `--fix` writes `progress` and the frontmatter style, only in the notes named if any, while the whole vault is still checked; prints one `LEVEL rel: message` line per finding; exits 1 on an ERROR unless `--report-only`, 2 on a config or usage error |
 | `new.py KIND NAME [--area AREA] [--parent NAME]` | creates the note and prints its path; `--area` is required, except for a kind of a system folder, which refuses it; `--parent` sets `project` to a one-item list holding `"[[NAME]]"` |
 | `split.py NOTE [--level N] [--keep HEADING] [--dry-run] [--force]` | moves the note to `<dir>/<name>/<name>.md` and splits it there, at the lowest heading depth that repeats or at `--level`; the sections named with `--keep` (for a plan, those before the first `Phase` or `Task` heading) stay in the hub; refuses a note under the cap without `--force`, a skipped note, a symlink and an active plan; exits 2 when the app has another vault open; prints each link into the note it leaves as it is |
 | `scaffold.py [--dry-run]` | creates each missing template and never touches an existing file |
