@@ -107,7 +107,7 @@ quotes) and puts the keys in `key_order`. No value, comment or line ending
 changes, and the body stays byte for byte. A frontmatter it cannot read
 safely, such as a nested or multi-line flow list, an anchor, or a comment
 between keys it would move, stays as it is and gets
-`style: not rewritten` with the reason. `--fix` prints each named path as
+`style: not rewritten` with the reason. `--fix` prints each path as
 it writes it. A note that is a symlink is left as it is, with a WARN. A
 write that fails is an ERROR naming the note, and `check.py` then exits 1,
 even with `--report-only`. A symlink to a missing file, or a note that
