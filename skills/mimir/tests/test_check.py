@@ -987,6 +987,200 @@ class CheckTest(VaultTestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("WARN AI/plans/x.md:", out)
 
+    # named notes
+
+    def test_fix_only_named_note(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        b = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a, "AI/plans/B.md": b})
+        code, out, err = self.run_cli_err(
+            "--fix", "AI/plans/A.md", data=config_data())
+        self.assertEqual(code, 1)
+        self.assertIn("progress: 50\n",
+                      (self.vault / "AI/plans/A.md").read_text())
+        self.assertEqual((self.vault / "AI/plans/B.md").read_bytes(),
+                         b.encode("utf-8"))
+        self.assertIn("ERROR AI/plans/B.md: progress missing, counted 50",
+                      out)
+        self.assertIn("fixed AI/plans/A.md: progress", err)
+        self.assertNotIn("fixed AI/plans/B.md", err)
+
+    def test_fix_named_absolute_and_two_of_three(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        b = plan(body="- [x] a\n- [x] b\n")
+        c = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a, "AI/plans/B.md": b,
+                    "AI/plans/C.md": c})
+        code, out, err = self.run_cli_err(
+            "--fix", str(self.vault / "AI/plans/A.md"), "AI/plans/B.md",
+            data=config_data())
+        self.assertEqual(code, 1)
+        self.assertIn("progress: 50\n",
+                      (self.vault / "AI/plans/A.md").read_text())
+        self.assertIn("progress: 100\n",
+                      (self.vault / "AI/plans/B.md").read_text())
+        self.assertEqual((self.vault / "AI/plans/C.md").read_bytes(),
+                         c.encode("utf-8"))
+        self.assertIn("ERROR AI/plans/C.md: progress missing, counted 50",
+                      out)
+        self.assertIn("fixed AI/plans/A.md: progress", err)
+        self.assertIn("fixed AI/plans/B.md: progress", err)
+        self.assertNotIn("AI/plans/C.md", err)
+
+    def test_fix_style_only_named_note(self):
+        named = "---\ntype: guide\nstatus: active\ndescription: A guide\n" \
+                "tags: [a]\n---\nbody\n"
+        flow = "---\ntype: guide\ntags: [a, b]\n---\nbody\n"
+        order = "---\nstatus: active\ntype: guide\ndescription: A guide\n" \
+                "---\nbody\n"
+        broken = "---\ntype: guide\ntags: [a, [b, c]]\n---\nbody\n"
+        self.write({"Workshop/N.md": named, "Workshop/F.md": flow,
+                    "Workshop/O.md": order, "Workshop/B.md": broken})
+        code, out, err = self.run_cli_err(
+            "--fix", "Workshop/N.md", data=style_data())
+        self.assertEqual(code, 1)
+        self.assertEqual((self.vault / "Workshop/N.md").read_text(),
+                         named.replace("tags: [a]\n", "tags:\n  - a\n"))
+        for rel, text in [("Workshop/F.md", flow),
+                          ("Workshop/O.md", order),
+                          ("Workshop/B.md", broken)]:
+            self.assertEqual((self.vault / rel).read_text(), text)
+            self.assertNotIn(rel, err)
+            self.assertIn(f"ERROR {rel}:", out)
+        self.assertIn("fixed Workshop/N.md: style", err)
+        self.assertNotIn("style: not rewritten", err)
+
+    def test_fix_symlink_warns_only_named(self):
+        text = plan(body="- [x] a\n- [ ] b\n", extra="tags: [a, b]")
+        targets = [self.outside_file(text), self.outside_file(text)]
+        for name, target in zip(("A.md", "B.md"), targets):
+            link = self.vault / "AI/plans" / name
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(target)
+        code, out, err = self.run_cli_err(
+            "--fix", "AI/plans/A.md", data=style_data())
+        self.assertEqual(code, 1)
+        self.assertIn("WARN AI/plans/A.md: progress: not written, a symlink",
+                      err)
+        self.assertIn("WARN AI/plans/A.md: style: not rewritten, a symlink",
+                      err)
+        self.assertNotIn("AI/plans/B.md", err)
+        self.assertIn("ERROR AI/plans/B.md:", out)
+        for target in targets:
+            self.assertEqual(target.read_bytes(), text.encode("utf-8"))
+
+    def test_fix_hub_counts_unnamed_parts(self):
+        hub = plan(body="- [x] a\n\n## Parts\n\n- [[Big – Eins]]\n")
+        part = "---\ntype: guide\ntags: [a, b]\n---\n- [ ] b\n"
+        self.write({"AI/plans/Big.md": hub,
+                    "AI/plans/Big – Eins.md": part})
+        code, out, err = self.run_cli_err(
+            "--fix", "AI/plans/Big.md", data=style_data())
+        self.assertEqual(code, 1)
+        self.assertIn("progress: 50\n",
+                      (self.vault / "AI/plans/Big.md").read_text())
+        self.assertEqual((self.vault / "AI/plans/Big – Eins.md").read_text(),
+                         part)
+        self.assertIn("fixed AI/plans/Big.md: progress", err)
+        self.assertNotIn("Big – Eins.md", err)
+        self.assertIn("ERROR AI/plans/Big – Eins.md: list style", out)
+
+    def test_fix_part_leaves_unnamed_hub(self):
+        hub = plan(body="- [x] a\n\n## Parts\n\n- [[Big – Eins]]\n")
+        part = "---\ntype: guide\nstatus: active\ndescription: A guide\n" \
+               "tags: [a]\n---\n- [ ] b\n"
+        self.write({"AI/plans/Big.md": hub,
+                    "AI/plans/Big – Eins.md": part})
+        code, out, err = self.run_cli_err(
+            "--fix", "AI/plans/Big – Eins.md", data=style_data())
+        self.assertEqual(code, 1)
+        self.assertEqual((self.vault / "AI/plans/Big.md").read_text(), hub)
+        self.assertEqual(
+            (self.vault / "AI/plans/Big – Eins.md").read_text(),
+            part.replace("tags: [a]\n", "tags:\n  - a\n"))
+        self.assertNotIn("AI/plans/Big.md", err)
+        self.assertIn("fixed AI/plans/Big – Eins.md: style", err)
+        self.assertIn("ERROR AI/plans/Big.md: progress missing, counted 50",
+                      out)
+
+    def test_usage_path_without_fix(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a})
+        code, out, err = self.run_cli_err(
+            "AI/plans/A.md", data=config_data())
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        lines = err.splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("mimir: "))
+        self.assertIn("AI/plans/A.md", lines[0])
+        self.assertEqual((self.vault / "AI/plans/A.md").read_text(), a)
+
+    def test_usage_path_outside_vault(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a})
+        outside = self.outside_file("---\ntype: plan\n---\n")
+        for raw in ("../x.md", str(outside)):
+            with self.subTest(raw=raw):
+                code, out, err = self.run_cli_err(
+                    "--fix", raw, data=config_data())
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                lines = err.splitlines()
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].startswith("mimir: "))
+                self.assertIn(raw, lines[0])
+                self.assertEqual((self.vault / "AI/plans/A.md").read_text(),
+                                 a)
+
+    def test_usage_path_is_no_note(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a, "Workshop/note.txt": "text\n",
+                    ".hidden/H.md": plan(body="- [x] a\n"),
+                    "Workshop/dir/keep.md": plan(body="- [x] a\n")})
+        for raw in ("AI/plans/Missing.md", "Workshop", "Workshop/note.txt",
+                    ".hidden/H.md"):
+            with self.subTest(raw=raw):
+                code, out, err = self.run_cli_err(
+                    "--fix", raw, data=config_data())
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                lines = err.splitlines()
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].startswith("mimir: "))
+                self.assertIn(raw, lines[0])
+                self.assertEqual((self.vault / "AI/plans/A.md").read_text(),
+                                 a)
+
+    def test_usage_bad_path_writes_nothing(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a})
+        code, out, err = self.run_cli_err(
+            "--fix", "AI/plans/A.md", "AI/plans/Missing.md",
+            data=config_data())
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertTrue(err.startswith("mimir: "))
+        self.assertEqual((self.vault / "AI/plans/A.md").read_text(), a)
+
+    def test_fix_helpers_take_only_set(self):
+        a = plan(body="- [x] a\n- [ ] b\n")
+        b = plan(body="- [x] a\n- [ ] b\n")
+        self.write({"AI/plans/A.md": a, "AI/plans/B.md": b})
+        cfg = make_config(config_data())
+        self.assertEqual(
+            check.fix_progress(self.vault, cfg, only={"AI/plans/A.md"}),
+            [self.vault / "AI/plans/A.md"])
+        self.assertEqual((self.vault / "AI/plans/B.md").read_text(), b)
+        flow = "---\ntype: guide\ntags: [a, b]\n---\nbody\n"
+        self.write({"Workshop/F.md": flow, "Workshop/G.md": flow})
+        cfg = make_config(style_data())
+        self.assertEqual(
+            check.fix_style(self.vault, cfg, only={"Workshop/F.md"}),
+            ([self.vault / "Workshop/F.md"], []))
+        self.assertEqual((self.vault / "Workshop/G.md").read_text(), flow)
+
 
 def _yaml_front(text: str):
     """text's frontmatter as PyYAML reads it."""
